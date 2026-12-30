@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="20261228-1">
+<meta name="app-version" content="20261229-1">
 <title>お食事注文</title>
 <meta name="theme-color" content="#FAF7F0">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -322,6 +322,17 @@ table{border-collapse:collapse}
 .ykwhen{display:flex;align-items:center;gap:8px;font-size:13px;background:#F3EEE2;border-radius:10px;padding:8px 10px}
 .ykadd{align-self:center;min-height:44px;margin:-4px 0 -8px;padding:0 12px;display:flex;align-items:center;gap:4px;font-size:13px;color:#5F5B4F;text-decoration:underline;text-underline-offset:3px;border:none;background:none}
 .ykmuted{background:#F3EEE2;border:1px solid #E6E0D2;border-radius:14px;padding:12px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;font-size:14px}
+.ykplist{display:flex;flex-direction:column;background:#FFFFFF;border:1px solid #E6E0D2;border-radius:14px;overflow:hidden}
+.ykprow{display:flex;align-items:center;gap:8px;width:100%;min-height:58px;padding:8px 10px 8px 12px;border:none;border-top:1px solid #EFEADF;border-left:4px solid #E3A58C;background:#FFFFFF;color:#26241E;text-align:left;font:inherit}
+.ykprow:first-child{border-top:none}
+.ykprow.k{border-left-color:#A9C98A}
+.ykprow.chg{background:#F5F8FC}
+.ykprow .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ykprow .dt{font-size:15px;font-weight:700;line-height:1.45;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ykprow .w{font-size:13px;color:#5F5B4F;line-height:1.45;overflow-wrap:anywhere}
+.ykprow .w.none{color:#A5330F;font-weight:700}
+.ykprow .p{font-size:14px;font-weight:700;flex-shrink:0}
+.ykown{font-size:11px;font-weight:700;line-height:1.5;padding:1px 6px;border-radius:999px;background:#1F3A5F;color:#FFFFFF;white-space:nowrap}
 
 </style>
 </head>
@@ -2955,9 +2966,10 @@ async function afterOrderChange() {
 /* ---- 65_yoyaku.js ---- */
 /* ===== まとめて予約（弁当注文タブの下の画面）=====
    先の日のお弁当を予約しておくと、その日の受付が始まる時刻（その店の前の営業日 12:00）に、データベースが自動で注文に変える。
-   予約1件＝お弁当1個。同じ日に2個以上ほしいときは、一覧の「この日にもう1個追加する」から。 */
-const Yk = { month: '', sel: [], store: 'taira', oomori: false, item: '', open: '', chip: '' };
-function ykReset() { Object.assign(Yk, { month: '', sel: [], store: 'taira', oomori: false, item: '', open: '', chip: '' }); }
+   予約1件＝お弁当1個。同じ日に2個以上ほしいときは、一覧の「この日にもう1個追加する」から。
+   Yk.per：予約する前に「この日だけ」お弁当を変えた日（日付 → { store, oomori, item }）。ほかの日は、まとめてえらんだ内容。 */
+const Yk = { month: '', sel: [], store: 'taira', oomori: false, item: '', open: '', chip: '', per: {} };
+function ykReset() { Object.assign(Yk, { month: '', sel: [], store: 'taira', oomori: false, item: '', open: '', chip: '', per: {} }); }
 
 /* 自分の予約（これからの分と、この3日ほどの「注文になった／ならなかった」分） */
 async function loadMyReservations() {
@@ -3020,9 +3032,21 @@ function ykFix() {
   }
   const before = Yk.sel.length;
   Yk.sel = Yk.sel.filter((ds) => ykFree(Yk.store, ds)).sort();
-  if (Yk.store === 'kako' && Yk.item && !ykKakoChoices(Yk.sel).some((g) => g.items.some((m) => m.name === Yk.item))) Yk.item = '';
+  /* 「この日だけ」の内容：えらびから外れた日、その店で予約できなくなった日、その日に無い品は消す */
+  Object.keys(Yk.per).forEach((ds) => { const c = Yk.per[ds]; if (!Yk.sel.includes(ds) || !ykFree(c.store, ds) || ykPriceOf(ds, c) === null) delete Yk.per[ds]; });
+  if (Yk.store === 'kako' && Yk.item && !ykKakoChoices(ykCommonDays()).some((g) => g.items.some((m) => m.name === Yk.item))) Yk.item = '';
   return before - Yk.sel.length;
 }
+/* まとめてえらんだ内容 */
+function ykCommon() { return { store: Yk.store, oomori: Yk.store === 'taira' && !!Yk.oomori, item: Yk.store === 'kako' ? Yk.item : '' }; }
+/* その日に入るお弁当（「この日だけ」変えた日はその内容、ほかはまとめてえらんだ内容） */
+function ykChoice(ds) { return Yk.per[ds] || ykCommon(); }
+/* その日・その内容の値段。Kako" で品をえらんでいない／その日に無い品なら null */
+function ykPriceOf(ds, c) { if (c.store === 'taira') return tairaPrice(!!c.oomori); return c.item ? ykKakoPrice(ds, c.item) : null; }
+const ykSameChoice = (a, b) => a.store === b.store && (a.store === 'taira' ? !!a.oomori === !!b.oomori : a.item === b.item);
+/* まとめてえらんだ内容が入る日（「この日だけ」の日をのぞく。全部の日を変えたときは、えらんだ日ぜんぶ） */
+function ykCommonDays() { const base = Yk.sel.filter((ds) => !Yk.per[ds]); return base.length ? base : Yk.sel; }
+function ykChoiceWord(c) { return c.store === 'taira' ? `平良商店 ${sizeWord(c.oomori)}` : (c.item ? `Kako" ${dispItem(c.item)}` : 'Kako"｜メニューをえらんでください'); }
 /* Kako"：えらんだ日のすべてで注文できる品だけを出す（日替わりは曜日で変わるので、曜日がそろっているときだけ） */
 function ykKakoChoices(dates) {
   const L = KakoLegacy, groups = [];
@@ -3042,10 +3066,11 @@ function ykSelLabel() {
   if (same(ykChipDays('m'))) return `${Number(Yk.month.slice(5))}月の${n}日ぶん`;
   return `${n}日ぶん`;
 }
-function ykUnitPrice() {
-  if (Yk.store === 'taira') return tairaPrice(Yk.oomori);
-  if (!Yk.item || !Yk.sel.length) return 0;
-  return ykKakoPrice(Yk.sel[0], Yk.item) || 0;
+/* えらんだ日ぜんぶの合計。品をえらんでいない日があれば 0 */
+function ykTotal() {
+  let sum = 0;
+  for (const ds of Yk.sel) { const p = ykPriceOf(ds, ykChoice(ds)); if (!p) return 0; sum += p; }
+  return sum;
 }
 function ykLineOf(r) { return r.store === 'taira' ? `${TAIRA_BENTO.name}（${sizeWord(!!r.oomori)}）` : (Array.isArray(r.items) ? r.items : []).map(dispItem).join('・'); }
 const SKIP_WHY = { holiday: 'お休みの日のため', late: '受付の時間内に登録できなかったため', sent: 'お店への送信が済んでいたため', unknown: '営業日を確かめられなかったため' };
@@ -3097,10 +3122,25 @@ function ykStep2Html() {
   } else if (!n) {
     body = '<div class="f13 sub">先に、上で日にちをえらんでください（曜日によって、えらべるメニューが変わります）。</div>';
   } else {
-    body = ykKakoChoices(Yk.sel).filter((g) => g.items.length).map((g) => `<div class="f13 b" style="color:#5F5B4F;margin-top:4px">${g.title}</div><div class="ykitems">${g.items.map((it) => `<button type="button" class="ykitem" data-act="ykItem" data-n="${esc(it.name)}" aria-pressed="${Yk.item === it.name}"><span>${esc(dispItem(it.name))}</span><span class="p num">${yen(it.price)}</span></button>`).join('')}</div>`).join('');
+    body = ykKakoChoices(ykCommonDays()).filter((g) => g.items.length).map((g) => `<div class="f13 b" style="color:#5F5B4F;margin-top:4px">${g.title}</div><div class="ykitems">${g.items.map((it) => `<button type="button" class="ykitem" data-act="ykItem" data-n="${esc(it.name)}" aria-pressed="${Yk.item === it.name}"><span>${esc(dispItem(it.name))}</span><span class="p num">${yen(it.price)}</span></button>`).join('')}</div>`).join('');
+    if (n > 1) body += '<div class="f13 sub">曜日ごとの日替わりは、下の「日ごとの内容」で、その日を押してえらべます。</div>';
   }
-  return `<section class="col g10" aria-label="お弁当をえらぶ"><h2 class="h2"><span class="nb" aria-hidden="true">2</span><span>お弁当をえらぶ${n ? `（えらんだ ${n}日ぶん）` : ''}</span></h2>${stores}${body}
-<div class="f13 sub">日ごとに変えたいときは、予約したあとで下の一覧から変更できます。同じ日にもう1個ほしいときも、下の一覧から追加できます。</div></section>`;
+  const lead = n > 1 ? `<div class="f13 sub">ここでえらんだお弁当が、えらんだ日すべてに入ります${Object.keys(Yk.per).length ? '（「この日だけ」に変えた日をのぞく）' : ''}。</div>` : '';
+  const note = n > 1 ? '日ごとに変えたいときは、下の「日ごとの内容」で、その日を押してください。同じ日にもう1個ほしいときは、予約したあとで下の「いまの予約」から追加できます。'
+    : '2日以上えらぶと、日ごとにお弁当を変えることもできます。同じ日にもう1個ほしいときは、予約したあとで下の「いまの予約」から追加できます。';
+  return `<section class="col g10" aria-label="お弁当をえらぶ"><h2 class="h2"><span class="nb" aria-hidden="true">2</span><span>お弁当をえらぶ${n ? `（えらんだ ${n}日ぶん）` : ''}</span></h2>${lead}${stores}${body}${ykPerHtml()}
+<div class="f13 sub">${note}</div></section>`;
+}
+/* 日ごとの内容（2日以上えらんだとき）。押すと、その日だけ変えられる */
+function ykPerHtml() {
+  if (Yk.sel.length < 2) return '';
+  const rows = Yk.sel.map((ds) => {
+    const c = ykChoice(ds), own = !!Yk.per[ds], price = ykPriceOf(ds, c), d = dateOf(ds);
+    const what = c.store === 'taira' ? `${TAIRA_BENTO.name}（${sizeWord(c.oomori)}）` : (c.item ? dispItem(c.item) : '');
+    const line = `${STORE[c.store].short}｜${what || 'メニューをえらんでください'}`;
+    return `<button type="button" class="ykprow${c.store === 'kako' ? ' k' : ''}${own ? ' chg' : ''}" data-act="ykPer" data-d="${ds}" aria-label="${mdw(d)} ${esc(line)}${price ? ' ' + yen(price) : ''}${own ? '（この日だけ）' : ''}。押すと、この日だけ変えられます"><span class="tx"><span class="dt">${mdw(d)}${own ? '<span class="ykown">この日だけ</span>' : ''}</span><span class="w${what ? '' : ' none'}">${esc(line)}</span></span><span class="p num">${price ? yen(price) : ''}</span>${ic('right', 16, 2.2)}</button>`;
+  }).join('');
+  return `<div class="col g6" id="yk-per"><div class="row g8" style="align-items:baseline;flex-wrap:wrap"><span class="b" style="font-size:15px">日ごとの内容</span><span class="f13 sub">押すと、その日だけ変えられます</span></div><div class="ykplist">${rows}</div></div>`;
 }
 function ykWhenHtml(rows, ds) {
   const d = dateOf(ds), lines = [];
@@ -3157,11 +3197,14 @@ Tabs.order.yoyakuView = () => {
 };
 Tabs.order.yoyakuBar = () => {
   if (!Osk.ready) return '';
-  const n = Yk.sel.length, unit = ykUnitPrice(), busy = !!S.busy.ykSubmit;
-  const ok = n > 0 && (Yk.store === 'taira' || !!Yk.item) && unit > 0;
+  const n = Yk.sel.length, total = ykTotal(), busy = !!S.busy.ykSubmit;
+  const ok = n > 0 && total > 0;
   let text = '予約する日をえらんでください';
-  if (n) text = `${ykSelLabel()}｜${Yk.store === 'taira' ? `平良商店 ${sizeWord(Yk.oomori)}` : (Yk.item ? `Kako" ${dispItem(Yk.item)}` : 'Kako"｜メニューをえらんでください')}`;
-  return `<div class="bar"><div class="bar-in"><div style="flex:1;min-width:0"><div class="bar-sum" id="yk-sum">${esc(text)}</div><div class="bar-yen" id="yk-yen">${yen(ok ? unit * n : 0)}</div></div><button type="button" class="btn-cta${Yk.store === 'kako' ? ' k' : ''}" data-act="ykSubmit"${ok && !busy ? '' : ' disabled'}>${busy ? '予約しています…' : (n ? `${n}日ぶんを予約する` : '予約する')}</button></div></div>`;
+  if (n) {
+    const cs = Yk.sel.map(ykChoice), mixed = cs.some((c) => !ykSameChoice(c, cs[0]));
+    text = `${ykSelLabel()}｜${!mixed ? ykChoiceWord(cs[0]) : ok ? '日ごとにえらんだ内容' : 'メニューをえらんでいない日があります'}`;
+  }
+  return `<div class="bar"><div class="bar-in"><div style="flex:1;min-width:0"><div class="bar-sum" id="yk-sum">${esc(text)}</div><div class="bar-yen" id="yk-yen">${yen(ok ? total : 0)}</div></div><button type="button" class="btn-cta${Yk.store === 'kako' ? ' k' : ''}" data-act="ykSubmit"${ok && !busy ? '' : ' disabled'}>${busy ? '予約しています…' : (n ? `${n}日ぶんを予約する` : '予約する')}</button></div></div>`;
 };
 Tabs.order.yoyakuEnter = async () => {
   await loadOsk();
@@ -3189,7 +3232,7 @@ ACT.ykChip = (ds) => {
   if (!same && ds.k !== 'm') Yk.month = days[0].slice(0, 7);
   ykFix(); render();
 };
-ACT.ykClear = () => { Yk.sel = []; Yk.item = ''; render(); };
+ACT.ykClear = () => { Yk.sel = []; Yk.item = ''; Yk.per = {}; render(); };
 ACT.ykStore = (ds) => {
   if (Yk.store === ds.s) return;
   Yk.store = ds.s; Yk.item = '';
@@ -3205,25 +3248,51 @@ ACT.ykToggle = (ds) => {
   if (ds.scroll) setTimeout(() => { const el = document.querySelector(`.ykday[data-date="${ds.d}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
 };
 ACT.ykOpenNow = () => { toast('この日は、いま受付中です。弁当注文の画面から注文できます', 4000); };
+/* 日ごとの内容：その日だけ変える（予約する前なので、データベースには書かない） */
+ACT.ykPer = (ds) => {
+  ykFix();
+  const stores = ['taira', 'kako'].filter((s) => ykFree(s, ds.d));
+  if (!Yk.sel.includes(ds.d) || !stores.length) { render(); return; }
+  const c = ykChoice(ds.d), common = ykCommon();
+  openSheet({ type: 'ykEdit', mode: 'pick', date: ds.d, stores, store: stores.includes(c.store) ? c.store : stores[0], oomori: !!c.oomori, item: c.item || '',
+    own: !!Yk.per[ds.d], canBack: ykPriceOf(ds.d, common) !== null, label: 'この日のお弁当' });
+};
+ACT.ykPerSave = () => {
+  const sh = S.sheet;
+  if (!sh || sh.type !== 'ykEdit' || sh.mode !== 'pick') return;
+  const c = { store: sh.store, oomori: sh.store === 'taira' && !!sh.oomori, item: sh.store === 'kako' ? sh.item : '' };
+  if (c.store === 'kako' && !c.item) { toast('メニューをえらんでください'); return; }
+  ykFix();
+  if (!Yk.sel.includes(sh.date) || !ykFree(c.store, sh.date) || ykPriceOf(sh.date, c) === null) { closeSheet(false); toast('この日は、もう予約できません（受付が始まったか、お休みになりました）', 5000); return; }
+  const common = ykCommon();
+  if (ykSameChoice(c, common)) delete Yk.per[sh.date]; else Yk.per[sh.date] = c;
+  ykFix(); closeSheet(false);
+};
+ACT.ykPerBack = () => {
+  const sh = S.sheet;
+  if (!sh || sh.type !== 'ykEdit' || sh.mode !== 'pick') return;
+  delete Yk.per[sh.date]; ykFix(); closeSheet(false);
+};
 
 /* 予約する。押す直前に、営業日・受付の時刻・自分の予約を読み直して確かめる */
 ACT.ykSubmit = () => guarded('ykSubmit', async () => {
-  const store = Yk.store, user = S.user, sel = [...Yk.sel], oomori = Yk.oomori, item = Yk.item;
+  const store = Yk.store, user = S.user, sel = [...Yk.sel];
+  const choice = {}; sel.forEach((ds) => { choice[ds] = Object.assign({}, ykChoice(ds)); });
   if (!sel.length) { toast('予約する日をえらんでください'); return; }
-  if (store === 'kako' && !item) { toast('メニューをえらんでください'); return; }
+  if (sel.some((ds) => choice[ds].store === 'kako' && !choice[ds].item)) { toast('メニューをえらんでください'); return; }
   const [okCal, okMenu] = await Promise.all([loadCalendar(), loadMenu()]);
   if (!okCal || !okMenu) { toast('営業日を確かめられないため、予約していません。電波の状態を確かめて、もう一度お試しください', 5000); return; }
   if (!await loadMyReservations()) { toast('いまの予約を確かめられないため、予約していません。もう一度お試しください', 5000); return; }
   if (user !== S.user) return;
-  const good = sel.filter((ds) => ykFree(store, ds) && (store === 'taira' || ykKakoPrice(ds, item) !== null));
+  const good = sel.filter((ds) => ykFree(store, ds) && ykFree(choice[ds].store, ds) && ykPriceOf(ds, choice[ds]) !== null);
   if (good.length !== sel.length) {
     Yk.sel = good; ykFix();
     toast('予約できなくなった日がありました（受付が始まった・お休みになった・すでに予約がある）。日にちを確かめて、もう一度押してください', 6000);
     return;
   }
-  const rows = sel.map((ds) => (store === 'taira'
-    ? { user_name: user, store, target_date: ds, oomori, items: [], price: tairaPrice(oomori) }
-    : { user_name: user, store, target_date: ds, oomori: false, items: [item], price: ykKakoPrice(ds, item) }));
+  const rows = sel.map((ds) => { const c = choice[ds]; return (c.store === 'taira'
+    ? { user_name: user, store: 'taira', target_date: ds, oomori: !!c.oomori, items: [], price: tairaPrice(!!c.oomori) }
+    : { user_name: user, store: 'kako', target_date: ds, oomori: false, items: [c.item], price: ykKakoPrice(ds, c.item) }); });
   const before = new Set((S.d.rsv ? S.d.rsv.list : []).map((r) => r.id));
   let saved = false;
   try {
@@ -3234,14 +3303,14 @@ ACT.ykSubmit = () => guarded('ykSubmit', async () => {
     console.log('予約の保存エラー:', e);
     /* 応答が届かなかっただけかもしれない：読み直して、入っていれば成功とする（2回入れないため） */
     if (await loadMyReservations()) {
-      const added = S.d.rsv.list.filter((r) => !before.has(r.id) && r.store === store && sel.includes(r.target_date));
+      const added = S.d.rsv.list.filter((r) => !before.has(r.id) && sel.includes(r.target_date) && r.store === choice[r.target_date].store);
       if (added.length >= rows.length) saved = true;
       else if (added.length > 0) { Yk.sel = sel.filter((ds) => !added.some((r) => r.target_date === ds)); toast(`${added.length}日ぶんだけ予約できました。残りは、もう一度押してください`, 6000); return; }
     }
     if (!saved) { toast('予約を保存できませんでした。電波の状態を確かめて、もう一度お試しください', 5000); return; }
   }
   await loadMyReservations();
-  Yk.sel = []; Yk.item = ''; Yk.open = sel.length === 1 ? sel[0] : '';
+  Yk.sel = []; Yk.item = ''; Yk.per = {}; Yk.open = sel.length === 1 ? sel[0] : '';
   toast(`${sel.length}日ぶんを予約しました`, 4000);
 });
 
@@ -3261,9 +3330,10 @@ ACT.ykAdd = (ds) => {
   openSheet({ type: 'ykEdit', mode: 'add', date: ds.d, stores, store, oomori: false, item: '', label: 'もう1個追加する' });
 };
 Sheets.ykEdit = (sh) => {
-  const d = dateOf(sh.date), add = sh.mode === 'add';
-  let h = sheetHead(add ? `${mdw(d)} にもう1個追加する` : `${mdw(d)} の予約を変更する`);
-  if (add && sh.stores.length > 1) h += `<div class="shops">${sh.stores.map((s) => `<button type="button" class="tog${s === 'kako' ? ' k' : ''}" data-act="ykSheetStore" data-s="${s}" aria-pressed="${sh.store === s}">${esc(STORE[s].name)}</button>`).join('')}</div>`;
+  const d = dateOf(sh.date), add = sh.mode === 'add', pick = sh.mode === 'pick';
+  let h = sheetHead(pick ? `${mdw(d)} のお弁当をえらぶ` : add ? `${mdw(d)} にもう1個追加する` : `${mdw(d)} の予約を変更する`);
+  if (pick) h += '<div class="f13 sub">この日だけ変えます。ほかの日は、まとめてえらんだ内容のままです。</div>';
+  if ((add || pick) && sh.stores.length > 1) h +=`<div class="shops">${sh.stores.map((s) => `<button type="button" class="tog${s === 'kako' ? ' k' : ''}" data-act="ykSheetStore" data-s="${s}" aria-pressed="${sh.store === s}">${esc(STORE[s].name)}</button>`).join('')}</div>`;
   else h += `<div><span class="pill ${sh.store === 'taira' ? 'pill-t' : 'pill-k'}">${esc(STORE[sh.store].name)}</span></div>`;
   if (sh.store === 'taira') {
     const b = (v, word) => `<button type="button" class="size" data-act="ykSheetSize" data-v="${v ? 1 : 0}" aria-pressed="${sh.oomori === v}"><b>${word}</b><span>${yen(tairaPrice(v))}</span></button>`;
@@ -3272,6 +3342,12 @@ Sheets.ykEdit = (sh) => {
     h += `<div class="ykitems" style="max-height:46vh;overflow-y:auto">${ykKakoChoices([sh.date]).filter((g) => g.items.length).map((g) => `<div class="f13 b" style="color:#5F5B4F;margin-top:4px">${g.title}</div>${g.items.map((it) => `<button type="button" class="ykitem" data-act="ykSheetItem" data-n="${esc(it.name)}" aria-pressed="${sh.item === it.name}"><span>${esc(dispItem(it.name))}</span><span class="p num">${yen(it.price)}</span></button>`).join('')}`).join('')}</div>`;
   }
   const ok = sh.store === 'taira' || !!sh.item, busy = !!S.busy.ykSave;
+  if (pick) {
+    h += `<button type="button" class="btn-main" data-act="ykPerSave"${ok ? '' : ' disabled'}>この日はこの内容にする</button>`;
+    h += '<button type="button" class="btn-line w100" data-act="sheetCancel">やめる</button>';
+    if (sh.own && sh.canBack) h += '<button type="button" class="btn-quiet" style="align-self:center;min-height:44px" data-act="ykPerBack">まとめてえらんだ内容にもどす</button>';
+    return h;
+  }
   h += `<button type="button" class="btn-main" data-act="ykSave"${ok && !busy ? '' : ' disabled'}>${busy ? '保存しています…' : (add ? 'この内容で追加する' : 'この内容に変更する')}</button><button type="button" class="btn-line w100" data-act="sheetCancel">やめる</button>`;
   return h;
 };
