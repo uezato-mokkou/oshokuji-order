@@ -5,7 +5,7 @@
    ・データ（Supabase の注文・献立など）と version.json は、しまわない。いつも最新を取りにいく
    ・同じサイトにあるほかのアプリ（/bento-order/ など）には、さわらない
    ・しまってあるものが消えていても（ほかのアプリが消すことがある）、ネットから取りにいくので動く */
-const VERSION = '20261231-3';
+const VERSION = '20270101-1';
 const SHELL = 'osk-shell-' + VERSION;
 const FONTS = 'osk-fonts-1';
 const SCOPE = self.registration.scope;                 /* 例：https://uezato-mokkou.github.io/oshokuji-order/ */
@@ -16,9 +16,10 @@ const PRE = ['manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png', 'fa
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(SHELL);
-    /* 画面のファイルと部品を、ネットから取り直してしまう（取れなかったものは、あとで使うときに取る） */
+    /* 画面のファイルと部品をしまう。ネットに「変わったか」を確かめてから（変わっていなければ、ブラウザが持っているものを使う。
+       電波のむだ使いをしない）。取れなかったものは、あとで使うときに取る */
     await Promise.all([HOME].concat(PRE.map((u) => SCOPE + u)).map(async (u) => {
-      try { const r = await fetch(new Request(u, { cache: 'reload' })); if (r.ok) await c.put(u, r); } catch (err) { /* あとで取る */ }
+      try { const r = await fetch(new Request(u, { cache: 'no-cache' })); if (r.ok) await c.put(u, r); } catch (err) { /* あとで取る */ }
     }));
     await self.skipWaiting();
   })());
