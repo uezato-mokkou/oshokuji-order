@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="20261231-1">
+<meta name="app-version" content="20261231-3">
 <title>お食事注文</title>
 <meta name="theme-color" content="#FAF7F0">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,9 +15,12 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://mfkqpsmfteiolgeqgnfx.supabase.co" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;family=Zen+Maru+Gothic:wght@700;900&amp;display=swap" rel="stylesheet">
+<!-- 文字の形（フォント）は、届くのを待たずに画面を出す（届いたら切りかわる）。待つと、起動が遅くなるため -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;family=Zen+Maru+Gothic:wght@700;900&amp;display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;family=Zen+Maru+Gothic:wght@700;900&amp;display=swap" rel="stylesheet"></noscript>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -332,19 +335,23 @@ table{border-collapse:collapse}
 .ykown{font-size:11px;font-weight:700;line-height:1.5;padding:1px 6px;border-radius:999px;background:#1F3A5F;color:#FFFFFF;white-space:nowrap}
 .yktag{font-size:12px;font-weight:700;line-height:1.5;padding:2px 9px;border-radius:999px;background:#F4A636;color:#26241E;white-space:nowrap;flex-shrink:0}
 .ykstep{border-radius:16px}
-.ykstep.next{margin:0 -8px;padding:12px 8px 14px;background:#FFF8EC;box-shadow:0 0 0 2px #F4A636;animation:ykpulse 1.1s ease-in-out 3}
-@keyframes ykpulse{0%,100%{box-shadow:0 0 0 2px #F4A636}50%{box-shadow:0 0 0 2px #F4A636,0 0 0 9px rgba(244,166,54,.38)}}
+.ykstep.next{position:relative;margin:0 -8px;padding:12px 8px 14px;background:#FFF8EC;box-shadow:0 0 0 2px #F4A636}
+/* 点滅：終わるまで続ける。重ねた光の濃さだけを変える（スマホに負担をかけない） */
+.ykstep.next::after,.btn-cta.next::after,.btn-cta.go::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 2px #F4A636,0 0 0 9px rgba(244,166,54,.42);opacity:0;pointer-events:none;animation:ykglow 1.2s ease-in-out infinite}
+@keyframes ykglow{0%,100%{opacity:0}50%{opacity:1}}
+.btn-cta.go{position:relative}
 .ykhint{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;line-height:1.5;color:#7A4A00}
 .ykhint>svg{flex-shrink:0}
 .ykall{border-top:1px dashed #D0C8B6;padding-top:12px}
 .ykprow.todo{border-left-color:#F4A636;background:#FFFCF5}
 .ykprow.todo .w.none{color:#7A4A00}
 .yktodo{font-size:11px;font-weight:700;line-height:1.5;padding:0 6px;border-radius:999px;border:1.5px solid #F4A636;color:#7A4A00;white-space:nowrap}
-.btn-cta.next{background:#1F3A5F;color:#FFFFFF;gap:6px;padding:0 14px 0 18px;animation:ykpulse 1.1s ease-in-out 3}
+.btn-cta.next{position:relative;background:#1F3A5F;color:#FFFFFF;gap:6px;padding:0 14px 0 18px}
 .btn-cta.next .nx{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25}
 .btn-cta.next .nx b{font-size:17px}
 .btn-cta.next .nx span{font-size:12px;font-weight:700}
-@media (prefers-reduced-motion:reduce){.ykstep.next,.btn-cta.next{animation:none}}
+/* 「視差効果を減らす」の端末：点滅させず、光をつけたままにする */
+@media (prefers-reduced-motion:reduce){.ykstep.next::after,.btn-cta.next::after,.btn-cta.go::after{animation:none;opacity:1}}
 
 </style>
 </head>
@@ -1156,12 +1163,20 @@ async function fetchT(url, opts, timeoutMs) {
 /* path は「表名?条件」。POST は登録した行、PATCH・DELETE は対象になった行を返す（何行に効いたかを確かめるため） */
 async function sb(path, method, body, prefer, timeoutMs) {
   method = method || 'GET';
-  const headers = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
   const p = prefer || (method === 'GET' ? '' : 'return=representation');
-  if (p) headers.Prefer = p;
-  const opts = { method, headers };
-  if (body !== undefined && body !== null) opts.body = JSON.stringify(body);
-  const res = await fetchT(SB_URL + '/rest/v1/' + path, opts, timeoutMs);
+  let url = SB_URL + '/rest/v1/' + path, opts;
+  if (method === 'GET' && !p) {
+    /* 読むだけのとき：鍵をアドレスに付けて、特別な見出しを付けない。
+       そうすると、ブラウザの「送ってよいかの下見（プリフライト）」が要らなくなり、1往復ぶん早く返ってくる */
+    url += (path.indexOf('?') >= 0 ? '&' : '?') + 'apikey=' + encodeURIComponent(SB_KEY);
+    opts = { method: 'GET' };
+  } else {
+    const headers = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
+    if (p) headers.Prefer = p;
+    opts = { method, headers };
+    if (body !== undefined && body !== null) opts.body = JSON.stringify(body);
+  }
+  const res = await fetchT(url, opts, timeoutMs);
   const text = await res.text();
   if (!res.ok) throw new NetError('Supabase: ' + text, res.status, text);
   if (!text) return [];
@@ -1682,10 +1697,15 @@ ACT.login = () => guarded('login', async () => {
   await enterApp();
 });
 
-/* ログインのあと：必要な設定を読んでから画面を出す */
-async function enterApp() {
+/* 画面を出す前に読むもの（設定・営業日・献立・提供可能回数・予約のしくみ） */
+function loadBasics() {
+  return Promise.all([loadSettings().catch((e) => { console.log('設定の読み込みエラー:', e); }), loadCalendar(), loadMenu(), loadFrames(), loadOsk()]);
+}
+/* ログインのあと：必要な設定を読んでから画面を出す。
+   basics：起動のとき、ログインの確認と同時に読みはじめたもの（あれば、それを待つだけにする） */
+async function enterApp(basics) {
   S.phase = 'boot'; renderNow();
-  await Promise.all([loadSettings().catch((e) => { console.log('設定の読み込みエラー:', e); }), loadCalendar(), loadMenu(), loadFrames(), loadOsk()]);
+  await (basics || loadBasics());
   S.phase = 'app'; S.tab = 'order'; S.sub = ''; S.arg = null; S.sheet = null; S.d = {};
   /* 予約のしくみがデータベースに入っていれば：祝日の一覧をそろえ、受付が始まっている予約があれば注文にする（画面は待たせない） */
   if (Osk.ready) syncHolidays().then(() => processReservations(true)).then((changed) => { if (changed && typeof Views.enter === 'function') Views.enter(); });
@@ -1718,8 +1738,11 @@ async function boot() {
   let sess = LS.json(SESSION_KEY), imported = false;
   if (!sess && LS.get('osk_imported') !== '1') { sess = LS.json('kako_session'); imported = !!sess; LS.set('osk_imported', '1'); }
   if (sess && typeof sess.name === 'string' && typeof sess.pin === 'string' && sess.name && sess.pin.length === 4) {
+    /* ログインの確認と、画面に要る設定の読み込みを、同時に始める（待ち時間を1回ぶん減らす）。
+       画面は、ログインを確かめ終えてから出す */
+    const basics = loadBasics();
     const r = await checkLogin(sess.name, sess.pin);
-    if (r.ok) { startSession(r); await usersP; await enterApp(); return; }
+    if (r.ok) { startSession(r); await usersP; await enterApp(basics); return; }
     if (r.net) { await usersP; S.phase = 'offline'; S.bootError = r.error; renderNow(); return; }
     LS.del(SESSION_KEY);
     setForm('login.name', sess.name); setForm('login.err', imported ? '' : r.error);
@@ -2241,10 +2264,13 @@ Tabs.order = {
   async enter() {
     if (S.sub === 'yoyaku') { if (Tabs.order.yoyakuEnter) await Tabs.order.yoyakuEnter(); return; }
     const first = !S.d.my;
-    await processReservations();          /* 受付が始まっている予約があれば、先に注文にする（1分に1回まで） */
+    /* 受付が始まっている予約があれば注文にする（1分に1回まで）。注文の読み込みと同時に進め、
+       予約が注文になったときだけ、注文を読み直す（待ち時間を1回ぶん減らす。最後に見える中身は今までと同じ） */
+    const pr = processReservations();
     const jobs = [loadMyOrders(), loadUsage()];
     if (S.d.last === undefined) jobs.push(loadLastOrder());
     await Promise.all(jobs);
+    if (await pr) await Promise.all([loadMyOrders(), loadUsage()]);
     if (first || !Order.sel.touched) { if (!orderedForOpenTarget()) applyLastOrder(); }
     render();
   },
@@ -3194,6 +3220,15 @@ function ykStep2Html() {
   return `<section class="col g10 ykstep${need ? ' next' : ''}" aria-label="お弁当をえらぶ" id="yk-step2"><h2 class="h2"><span class="nb" aria-hidden="true">2</span><span>お弁当をえらぶ${n ? `（えらんだ ${n}日ぶん）` : ''}</span>${tag}</h2>${hint}${main}
 <div class="f13 sub">${note}</div></section>`;
 }
+/* ③ 予約する：日にちとお弁当がそろったら、ここを目立たせ、下の予約ボタンを点滅させる（押すまで） */
+function ykStep3Html() {
+  const n = Yk.sel.length, total = ykTotal(), ready = n > 0 && total > 0 && !S.busy.ykSubmit;
+  const tag = ready ? '<span class="yktag" id="yk-tag3">次はここ</span>' : '';
+  const body = ready
+    ? `<div class="ykhint" id="yk-go">${ic('down', 16, 2.6)}<span>下の「${n}日ぶんを予約する」を押してください</span></div><div class="f13 sub">${esc(ykSelLabel())}・合計 ${yen(total)}。予約すると、受付が始まる時刻（前の営業日の12:00）に、自動で注文されます。</div>`
+    : '<div class="f13 sub">日にちとお弁当をえらぶと、下のボタンで予約できます。</div>';
+  return `<section class="col g10 ykstep${ready ? ' next' : ''}" aria-label="予約する" id="yk-step3"><h2 class="h2"><span class="nb" aria-hidden="true">3</span><span>予約する</span>${tag}</h2>${body}</section>`;
+}
 /* 日ごとの内容（2日以上えらんだとき）。押すと、その日のお弁当をえらべる */
 function ykPerHtml() {
   if (Yk.sel.length < 2) return '';
@@ -3264,7 +3299,7 @@ Tabs.order.yoyakuView = () => {
   const info = `<div class="ykinfo"><div><span>${ic('clock', 20, 2)}</span><span>予約した日は、受付が始まる時刻（前の営業日の 12:00）に、自動で注文されます。</span></div><div><span>${ic('pencil', 20, 2)}</span><span>しめきり（前日 13:45）までは、変更・取り消しができます。</span></div></div>`;
   const ready = S.calReady && (Yk.store ? Rules[Yk.store].ready() : (Rules.taira.ready() || Rules.kako.ready()));
   const warn = ready ? '' :`<div class="warn">${ic('alert', 18)}<div><div>営業日を確かめられないため、いまは予約できません。電波の状態を確かめてください。</div><button type="button" class="btn-quiet" style="padding:0" data-act="ykReload">もう一度読み込む</button></div></div>`;
-  return head + info + warn + ykStep1Html() + ykStep2Html() + ykListHtml();
+  return head + info + warn + ykStep1Html() + ykStep2Html() + ykStep3Html() + ykListHtml();
 };
 Tabs.order.yoyakuBar = () => {
   if (!Osk.ready) return '';
@@ -3281,7 +3316,7 @@ Tabs.order.yoyakuBar = () => {
   /* 日にちをえらんで、お弁当がまだのとき：ボタンは「次へ」（押すと②へ移る）。まちがって予約しないように */
   const btn = n && !ok && !busy
     ? `<button type="button" class="btn-cta next" data-act="ykGoStep2" aria-label="次へ：お弁当をえらぶ"><span class="nx"><b>次へ</b><span>お弁当をえらぶ</span></span>${ic('down', 18, 2.6)}</button>`
-    : `<button type="button" class="btn-cta${Yk.store === 'kako' ? ' k' : ''}" data-act="ykSubmit"${ok && !busy ? '' : ' disabled'}>${busy ? '予約しています…' : (n ? `${n}日ぶんを予約する` : '予約する')}</button>`;
+    : `<button type="button" class="btn-cta${Yk.store === 'kako' ? ' k' : ''}${ok && !busy ? ' go' : ''}" data-act="ykSubmit"${ok && !busy ? '' : ' disabled'}>${busy ? '予約しています…' : (n ? `${n}日ぶんを予約する` : '予約する')}</button>`;
   return `<div class="bar"><div class="bar-in"><div style="flex:1;min-width:0"><div class="bar-sum" id="yk-sum">${esc(text)}</div><div class="bar-yen" id="yk-yen">${yen(ok ? total : 0)}</div></div>${btn}</div></div>`;
 };
 Tabs.order.yoyakuEnter = async () => {
@@ -4851,6 +4886,12 @@ setInterval(() => refreshBusiness(), 60000);
 setInterval(tick, 1000);
 setInterval(() => { if (S.phase === 'app') patch('hdr-date', mdw(new Date())); }, 60000);
 boot();
+/* アプリの部品を端末にしまうしくみ（次からは、押したらすぐ起動できる）。起動のじゃまをしないよう、読み込みが終わってから */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => { console.log('しまうしくみの登録エラー:', e); });
+  });
+}
 
 </script>
 </body>
