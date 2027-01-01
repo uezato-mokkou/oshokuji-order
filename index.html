@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="20270101-1">
+<meta name="app-version" content="20270101-2">
 <title>お食事注文</title>
 <meta name="theme-color" content="#F2ECDF">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2203,8 +2203,8 @@ function yoyakuLinkHtml() {
   if (!Osk.ready) return '';
   const pend = (S.d.rsv ? S.d.rsv.list : []).filter((r) => r.status === 'reserved');
   const days = [...new Set(pend.map((r) => r.target_date))].sort();
-  const sub = days.length ? `予約中：${days.length}日ぶん（つぎは ${mdw(dateOf(days[0]))}）` : '先の日のお弁当を、1週間・1か月ぶん';
-  return `<button type="button" class="linkrow" data-act="go" data-tab="order" data-sub="yoyaku"><span class="ico">${ic('cal', 22, 1.9)}</span><span class="tx"><b>まとめて予約する</b><span id="yk-link-sub">${esc(sub)}</span></span>${ic('right', 18)}</button>`;
+  const sub = days.length ? `予約中：${days.length}日ぶん（つぎは ${mdw(dateOf(days[0]))}）` : '次のお届けより先の日を、えらんで予約できます';
+  return `<button type="button" class="linkrow" data-act="go" data-tab="order" data-sub="yoyaku"><span class="ico">${ic('cal', 22, 1.9)}</span><span class="tx"><b>お弁当を予約する</b><span id="yk-link-sub">${esc(sub)}</span></span>${ic('right', 18)}</button>`;
 }
 function errorHtml() {
   const e = Order.error;
@@ -2348,7 +2348,7 @@ function usageCardHtml() {
 
 Tabs.order = {
   view() {
-    if (S.sub === 'yoyaku') return Tabs.order.yoyakuView ? Tabs.order.yoyakuView() : `<button type="button" class="back" data-act="back">${ic('left', 18)}<span>弁当注文にもどる</span></button><h1 class="h1">まとめて予約</h1><div class="card empty">この画面は、いま作っているところです。</div>`;
+    if (S.sub === 'yoyaku') return Tabs.order.yoyakuView ? Tabs.order.yoyakuView() : `<button type="button" class="back" data-act="back">${ic('left', 18)}<span>弁当注文にもどる</span></button><h1 class="h1">お弁当を予約する</h1><div class="card empty">この画面は、いま作っているところです。</div>`;
     const my = S.d.my;
     const store = bandStore();
     let h = bandHtml(store) + errorHtml() + yoyakuLinkHtml();
@@ -3309,7 +3309,7 @@ function ykNeedText() {
   if (!n || !todo.length) return '';
   if (n === 1) return ykCommonNeed(common);
   if (todo.length < n) return `まだの日が ${todo.length}日あります。その日を押してえらんでください`;
-  return common.store ? ykCommonNeed(common) : '日ごとに、その日を押してお弁当をえらんでください（全部同じなら、下の「まとめて同じお弁当にする」でも）';
+  return common.store ? ykCommonNeed(common) : '日ごとに、その日を押してお弁当をえらんでください（全部同じなら、下の「全部の日を同じお弁当にする」でも）';
 }
 /* まとめてえらぶ：お店・盛り・品のボタン */
 function ykCommonHtml() {
@@ -3337,7 +3337,7 @@ function ykStep2Html() {
   if (n > 1) {
     /* 2日以上：日ごとの内容を先に。全部同じでよい人は、下の「まとめて同じお弁当にする」から */
     const hasPer = Object.keys(Yk.per).length > 0;
-    main = `${ykPerHtml()}<div class="col g10 ykall"><div class="b" style="font-size:15px">まとめて同じお弁当にする</div><div class="f13 sub">ここでえらんだお弁当が、えらんだ日すべてに入ります${hasPer ? '（日ごとにえらんだ日をのぞく）' : ''}。</div>${ykCommonHtml()}</div>`;
+    main = `${ykPerHtml()}<div class="col g10 ykall"><div class="b" style="font-size:15px">全部の日を同じお弁当にする</div><div class="f13 sub">ここでえらんだお弁当が、えらんだ日すべてに入ります${hasPer ? '（日ごとにえらんだ日をのぞく）' : ''}。</div>${ykCommonHtml()}</div>`;
   } else {
     main = ykCommonHtml();
   }
@@ -3419,8 +3419,8 @@ function ykListHtml() {
 }
 Tabs.order.yoyakuView = () => {
   const head = `<button type="button" class="back" data-act="back">${ic('left', 18)}<span>弁当注文にもどる</span></button>
-<div><h1 class="zm" style="font-size:24px;font-weight:900;line-height:1.35">まとめて予約</h1><div class="f13 sub">先の日のお弁当を、1週間・1か月ぶんまとめて予約できます。</div></div>`;
-  if (!Osk.ready) return head + '<div class="card empty">まとめて予約は、まだ使えません（準備中です）。</div>';
+<div><h1 class="zm" style="font-size:24px;font-weight:900;line-height:1.35">お弁当を予約する</h1><div class="f13 sub">次のお届けより先の日を、えらんで予約できます。</div></div>`;
+  if (!Osk.ready) return head + '<div class="card empty">予約は、まだ使えません（準備中です）。</div>';
   ykFix();
   const info = `<div class="ykinfo"><div><span>${ic('clock', 20, 2)}</span><span>予約した日は、受付が始まる時刻（前の営業日の 12:00）に、自動で注文されます。</span></div><div><span>${ic('pencil', 20, 2)}</span><span>しめきり（前日 13:45）までは、変更・取り消しができます。</span></div></div>`;
   const ready = S.calReady && (Yk.store ? Rules[Yk.store].ready() : (Rules.taira.ready() || Rules.kako.ready()));
@@ -3582,7 +3582,7 @@ ACT.ykAdd = (ds) => {
 Sheets.ykEdit = (sh) => {
   const d = dateOf(sh.date), add = sh.mode === 'add', pick = sh.mode === 'pick';
   let h = sheetHead(pick ? `${mdw(d)} のお弁当をえらぶ` : add ? `${mdw(d)} にもう1個追加する` : `${mdw(d)} の予約を変更する`);
-  if (pick) h += `<div class="f13 sub">${sh.canBack ? 'この日だけ変えます。ほかの日は、まとめてえらんだ内容のままです。' : 'この日のお弁当をえらびます。ほかの日は変わりません。'}</div>`;
+  if (pick) h += `<div class="f13 sub">${sh.canBack ? 'この日だけ変えます。ほかの日は「全部の日を同じお弁当にする」の内容のままです。' : 'この日のお弁当をえらびます。ほかの日は変わりません。'}</div>`;
   if ((add || pick) && sh.stores.length > 1) h +=`<div class="shops">${sh.stores.map((s) => `<button type="button" class="tog${s === 'kako' ? ' k' : ''}" data-act="ykSheetStore" data-s="${s}" aria-pressed="${sh.store === s}">${esc(STORE[s].name)}</button>`).join('')}</div>`;
   else h += `<div><span class="pill ${sh.store === 'taira' ? 'pill-t' : 'pill-k'}">${esc(STORE[sh.store].name)}</span></div>`;
   if (sh.store === 'taira') {
@@ -3598,7 +3598,7 @@ Sheets.ykEdit = (sh) => {
     const pickOk = ykPriceOf(sh.date, { store: sh.store, oomori: sh.oomori, item: sh.item }) !== null;
     h += `<button type="button" class="btn-main" data-act="ykPerSave"${pickOk ? '' : ' disabled'}>この日はこの内容にする</button>`;
     h += '<button type="button" class="btn-line w100" data-act="sheetCancel">やめる</button>';
-    if (sh.own && sh.canBack) h += '<button type="button" class="btn-quiet" style="align-self:center;min-height:44px" data-act="ykPerBack">まとめてえらんだ内容にもどす</button>';
+    if (sh.own && sh.canBack) h += '<button type="button" class="btn-quiet" style="align-self:center;min-height:44px" data-act="ykPerBack">全部の日と同じ内容にもどす</button>';
     return h;
   }
   h += `<button type="button" class="btn-main" data-act="ykSave"${ok && !busy ? '' : ' disabled'}>${busy ? '保存しています…' : (add ? 'この内容で追加する' : 'この内容に変更する')}</button><button type="button" class="btn-line w100" data-act="sheetCancel">やめる</button>`;
@@ -3704,7 +3704,7 @@ const KANRI_MENU = [
     ['edit', 'pencil', '注文の編集・追加', '忘れた人の分の追加、変更・取り消し'],
     ['line', 'plane', 'LINEの送信', '送信内容の確認、手動での送信・再送'],
     ['uketori', 'bell2', '朝の受け取り連絡', '毎朝9:30に、受け取る数をSlackで送る'],
-    ['rsv', 'cal', 'まとめて予約の一覧', '全員の予約、自動の注文の一時停止'],
+    ['rsv', 'cal', '予約の一覧', '全員の予約、自動の注文の一時停止'],
   ]],
   ['納品書・月末の処理', [
     ['receipt', 'cam', '納品書（平良商店）', '写真の登録と一覧'],
@@ -4941,7 +4941,7 @@ ACT.ukTest = () => guarded('ukTest', async () => {
 const KRsv = { rows: null, ok: true, open: '' };
 Kanri.rsv = {
   view() {
-    const head = kanriHead('まとめて予約の一覧', '全員の予約（これから自動で注文になる分）');
+    const head = kanriHead('予約の一覧', '全員の予約（これから自動で注文になる分）');
     if (!Osk.ready) return head + oskNotReadyHtml();
     const auto = Osk.auto !== 'off', running = Osk.jobs.includes('osk-reservations');
     let h = head + `<section class="card" style="overflow:hidden">${switchHtml('krAuto', auto, '予約を自動で注文にする', auto ? '受付が始まる時刻（前の営業日 12:00）に注文になります' : 'いまは止めています（予約は残ったまま、注文になりません）').replace('border-top:1px solid #E6E0D2;', '')}</section>`;

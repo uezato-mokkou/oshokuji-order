@@ -5,7 +5,7 @@
    ・データ（Supabase の注文・献立など）と version.json は、しまわない。いつも最新を取りにいく
    ・同じサイトにあるほかのアプリ（/bento-order/ など）には、さわらない
    ・しまってあるものが消えていても（ほかのアプリが消すことがある）、ネットから取りにいくので動く */
-const VERSION = '20270101-1';
+const VERSION = '20270101-2';
 const SHELL = 'osk-shell-' + VERSION;
 const FONTS = 'osk-fonts-1';
 const SCOPE = self.registration.scope;                 /* 例：https://uezato-mokkou.github.io/oshokuji-order/ */
